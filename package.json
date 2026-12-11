@@ -1,0 +1,13 @@
+{
+  "name": "ludo-2dice-online-server",
+  "version": "1.0.0",
+  "description": "Optional Express + Socket.IO relay server for Ludo Duo (2-Dice 1v1)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
