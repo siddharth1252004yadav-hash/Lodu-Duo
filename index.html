@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ludo Duo — 2-Dice Online 1v1</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <span class="dot red"></span>
+          <span class="dot green"></span>
+          <span class="dot blue"></span>
+          <span class="dot yellow"></span>
+        </div>
+        <div>
+          <h1>Ludo Duo <span class="badge">2-DICE 1v1</span></h1>
+          <p class="subtitle">Sum 7 Unlocks · Sum 10 Bonus Roll · Start-Only Safe Houses</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="conn-pill" class="conn-pill hidden">
+          <span class="conn-dot"></span>
+          <span id="conn-text">Offline</span>
+        </span>
+        <button id="btn-rules" class="btn btn-ghost" type="button" title="Game Rules">
+          Rules
+        </button>
+        <button id="btn-sound" class="btn btn-ghost" type="button" title="Toggle Sound">
+          Sound: On
+        </button>
+        <button id="btn-leave" class="btn btn-danger hidden" type="button">
+          Leave Match
+        </button>
+      </div>
+    </header>
+
+    <!-- LOBBY VIEW -->
+    <main id="lobby-view" class="lobby-view">
+      <section class="lobby-hero">
+        <div class="lobby-card setup-card">
+          <h2>Player Setup</h2>
+          <div class="form-row">
+            <label for="input-name">Your Display Name</label>
+            <input id="input-name" type="text" maxlength="18" placeholder="Enter your name" value="Player 1" />
+          </div>
+          <div class="form-row">
+            <label>Corner Pair (1v1 Opposite Corners)</label>
+            <div class="color-pair-group" role="radiogroup" aria-label="Corner Pair">
+              <label class="pair-option">
+                <input type="radio" name="color-pair" value="red" checked />
+                <span class="pair-chip">
+                  <span class="swatch red"></span> Red vs <span class="swatch yellow"></span> Yellow
+                </span>
+              </label>
+              <label class="pair-option">
+                <input type="radio" name="color-pair" value="green" />
+                <span class="pair-chip">
+                  <span class="swatch green"></span> Green vs <span class="swatch blue"></span> Blue
+                </span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="lobby-grid">
+          <!-- Create Online Room -->
+          <div class="lobby-card online-card">
+            <div class="card-tag">Online 1v1 · Different Locations</div>
+            <h3>Host a Match</h3>
+            <p class="card-desc">
+              Create a private room and share the 6-character code (or link) with your friend anywhere in the world.
+            </p>
+            <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
+              Create Online Room
+            </button>
+
+            <div id="host-waiting-box" class="waiting-box hidden">
+              <div class="room-code-label">ROOM CODE</div>
+              <div class="room-code-display" id="display-room-code">------</div>
+              <div class="waiting-actions">
+                <button id="btn-copy-code" class="btn btn-secondary btn-sm" type="button">
+                  Copy Code
+                </button>
+                <button id="btn-copy-link" class="btn btn-secondary btn-sm" type="button">
+                  Copy Invite Link
+                </button>
+              </div>
+              <div class="waiting-status" id="host-status-text">
+                Waiting for opponent to join...
+              </div>
+              <button id="btn-cancel-host" class="btn btn-ghost btn-sm" type="button">
+                Cancel Room
+              </button>
+            </div>
+          </div>
+
+          <!-- Join Online Room -->
+          <div class="lobby-card online-card">
+            <div class="card-tag">Online 1v1 · Join Friend</div>
+            <h3>Join a Match</h3>
+            <p class="card-desc">
+              Enter the 6-character room code shared by the host to jump directly into their 1v1 board.
+            </p>
+            <div class="join-form">
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="8"
+                placeholder="e.g. K7M9P2"
+                autocomplete="off"
+              />
+              <button id="btn-join-room" class="btn btn-primary" type="button">
+                Join Room
+              </button>
+            </div>
+            <div id="join-status-text" class="join-status hidden"></div>
+          </div>
+
+          <!-- Practice / Same Device Modes -->
+          <div class="lobby-card offline-card">
+            <div class="card-tag">Instant Play</div>
+            <h3>Practice &amp; Local 1v1</h3>
+            <p class="card-desc">
+              Test strategies against our smart AI bot or play pass-and-play on a single device.
+            </p>
+            <div class="instant-actions">
+              <button id="btn-play-bot" class="btn btn-accent" type="button">
+                Play vs AI Bot
+              </button>
+              <button id="btn-play-local" class="btn btn-secondary" type="button">
+                Local 1v1 (Same Device)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Custom Rules Summary -->
+        <div class="rules-strip">
+          <div class="rule-pill"><strong>2 Dice:</strong> Roll 2 dice every turn</div>
+          <div class="rule-pill"><strong>Sum = 7:</strong> Unlock a new piece from home base</div>
+          <div class="rule-pill"><strong>Sum = 10:</strong> Get another roll (bonus turn)</div>
+          <div class="rule-pill"><strong>Any Order:</strong> Move Die 1 or Die 2 in any order</div>
+          <div class="rule-pill"><strong>Strict Safe Houses:</strong> Only the start square near each color's home is safe</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- GAME ARENA VIEW -->
+    <main id="game-view" class="game-view hidden">
+      <div class="arena-layout">
+        <!-- Board Column -->
+        <section class="board-section">
+          <div class="board-frame">
+            <div id="ludo-board" class="ludo-board" aria-label="Ludo Board">
+              <!-- 15x15 Grid + Center + Bases generated by JS -->
+              <div id="board-cells" class="board-cells"></div>
+              <div id="pieces-layer" class="pieces-layer"></div>
+              <div id="die-popover" class="die-popover hidden" role="dialog" aria-label="Choose die to move"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Control & HUD Column -->
+        <aside class="hud-section">
+          <!-- Player Cards -->
+          <div class="players-row">
+            <div id="player-card-0" class="player-card">
+              <div class="player-swatch" id="p0-swatch"></div>
+              <div class="player-info">
+                <div class="player-name" id="p0-name">Player 1</div>
+                <div class="player-meta" id="p0-meta">Home: 0 / 4</div>
+              </div>
+              <div class="turn-indicator" id="p0-turn-badge">TURN</div>
+            </div>
+            <div id="player-card-1" class="player-card">
+              <div class="player-swatch" id="p1-swatch"></div>
+              <div class="player-info">
+                <div class="player-name" id="p1-name">Player 2</div>
+                <div class="player-meta" id="p1-meta">Home: 0 / 4</div>
+              </div>
+              <div class="turn-indicator" id="p1-turn-badge">TURN</div>
+            </div>
+          </div>
+
+          <!-- Dice & Action Panel -->
+          <div class="dice-panel">
+            <div class="turn-banner" id="turn-banner">Waiting to start...</div>
+
+            <div class="dice-stage">
+              <button id="die-btn-0" class="die-box" type="button" title="Die 1 — click to select">
+                <span class="die-label">DIE 1</span>
+                <div class="die-face" id="die-face-0" data-value="1"></div>
+                <span class="die-used-tag">USED</span>
+              </button>
+
+              <div class="sum-center">
+                <span class="sum-label">SUM</span>
+                <span class="sum-value" id="dice-sum-value">-</span>
+                <span class="sum-badge hidden" id="dice-sum-badge"></span>
+              </div>
+
+              <button id="die-btn-1" class="die-box" type="button" title="Die 2 — click to select">
+                <span class="die-label">DIE 2</span>
+                <div class="die-face" id="die-face-1" data-value="1"></div>
+                <span class="die-used-tag">USED</span>
+              </button>
+            </div>
+
+            <button id="btn-roll" class="btn btn-roll" type="button">
+              ROLL 2 DICE
+            </button>
+          </div>
+
+          <!-- Quick Chat / Emotes (visible in online mode) -->
+          <div id="chat-panel" class="chat-panel hidden">
+            <div class="panel-header">
+              <span>Live Chat &amp; Reactions</span>
+              <span id="room-tag-badge" class="room-tag">ROOM: ------</span>
+            </div>
+            <div class="emote-bar">
+              <button class="emote-btn" data-emote="Nice roll!" type="button">Nice!</button>
+              <button class="emote-btn" data-emote="Sum 10!!" type="button">Sum 10!</button>
+              <button class="emote-btn" data-emote="Oops!" type="button">Oops!</button>
+              <button class="emote-btn" data-emote="Good game!" type="button">GG</button>
+            </div>
+            <div id="chat-messages" class="chat-messages"></div>
+            <form id="chat-form" class="chat-form">
+              <input id="chat-input" type="text" maxlength="100" placeholder="Send a quick message..." />
+              <button class="btn btn-secondary btn-sm" type="submit">Send</button>
+            </form>
+          </div>
+
+          <!-- Move History -->
+          <div class="log-panel">
+            <div class="panel-header">
+              <span>Match Log</span>
+              <span id="turn-counter">Turn 1</span>
+            </div>
+            <ul id="move-log" class="move-log"></ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="rules-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="modal-backdrop" data-close-modal="rules-modal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="rules-title">2-Dice Ludo Rules</h2>
+        <button class="btn btn-ghost btn-sm" data-close-modal="rules-modal" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <ul class="rules-list">
+          <li><strong>1v1 Opposite Corners:</strong> Players start on opposite corners (26 squares apart) for a balanced duel.</li>
+          <li><strong>Two Dice Every Turn:</strong> Roll both dice (`Die 1` and `Die 2`).</li>
+          <li><strong>Unlock on Total Sum 7:</strong> You need a combined total of <strong>7</strong> (`1+6`, `2+5`, `3+4`, etc.) to unlock a piece from your home base onto your colored Start square. Unlocking uses both dice for that turn. (If you already have pieces on the board, you may choose to move with `Die 1` and `Die 2` instead of unlocking.)</li>
+          <li><strong>Bonus Chance on Total Sum 10:</strong> Whenever `Die 1 + Die 2 = 10` (`4+6`, `5+5`, `6+4`), you get <strong>another roll</strong> right after finishing your moves for that roll!</li>
+          <li><strong>Move Any Die in Any Order:</strong> You can apply `Die 1` or `Die 2` in any order—move two different pieces, or move the same piece twice (click a die to select it, or click a piece to pick `+Die 1`, `+Die 2`, or `+Both`).</li>
+          <li><strong>Only 4 Safe Houses:</strong> There are <strong>no mid-track star safe houses</strong>. ONLY the colored Start square near each color's home is safe (marked with a shield/star). Landing on an opponent anywhere else on the outer track captures them back to base!</li>
+          <li><strong>Winning:</strong> Reach your private Home Column and land all 4 pieces in the center Home with an exact die roll.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- VICTORY MODAL -->
+  <div id="win-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card win-card">
+      <div class="win-trophy">🏆</div>
+      <h2 id="win-title">Victory!</h2>
+      <p id="win-subtitle">Player 1 wins the match!</p>
+      <div class="win-actions">
+        <button id="btn-rematch" class="btn btn-primary btn-lg" type="button">Play Again / Rematch</button>
+        <button id="btn-win-lobby" class="btn btn-secondary" type="button">Back to Lobby</button>
+      </div>
+      <p id="rematch-status" class="rematch-status hidden"></p>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="js/board.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/bot.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

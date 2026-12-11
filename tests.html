@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ludo Duo — Rules &amp; Engine Test Suite</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    h1 { margin-bottom: 16px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; font-weight: 700; }
+    li { margin-bottom: 6px; }
+    #summary { margin-top: 16px; font-size: 1.1rem; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>Ludo Duo — Rules &amp; Engine Tests</h1>
+  <ul id="results"></ul>
+  <div id="summary"></div>
+
+  <script src="js/board.js"></script>
+  <script src="js/engine.js"></script>
+  <script>
+    (function () {
+      const resultsEl = document.getElementById('results');
+      const summaryEl = document.getElementById('summary');
+      let passed = 0;
+      let failed = 0;
+
+      function assert(cond, label) {
+        const li = document.createElement('li');
+        if (cond) {
+          passed++;
+          li.className = 'pass';
+          li.textContent = 'PASS: ' + label;
+        } else {
+          failed++;
+          li.className = 'fail';
+          li.textContent = 'FAIL: ' + label;
+        }
+        resultsEl.appendChild(li);
+      }
+
+      const B = window.LudoBoard;
+      const E = window.LudoEngine;
+
+      // 1. Board geometry & safe house rules
+      assert(B.OUTER_TRACK.length === 52, 'Outer track has exactly 52 cells');
+      assert(B.SAFE_TRACK_INDICES.size === 4, 'Only 4 safe houses exist on the outer track');
+      assert(
+        B.isSafeTrackIndex(0) && B.isSafeTrackIndex(13) && B.isSafeTrackIndex(26) && B.isSafeTrackIndex(39),
+        'All 4 colored start squares (0, 13, 26, 39) are safe houses'
+      );
+      assert(
+        !B.isSafeTrackIndex(8) && !B.isSafeTrackIndex(21) && !B.isSafeTrackIndex(34) && !B.isSafeTrackIndex(47),
+        'Classic mid-track star squares (8, 21, 34, 47) are NOT safe houses'
+      );
+
+      // 2. Unlock requires total sum === 7 (single 6 does NOT unlock)
+      let st = E.createInitialState({ mode: 'local', p1Color: 'red' });
+      let r1 = E.applyRoll(st, 6, 2); // sum 8, no pieces out -> skip turn!
+      assert(r1.ok && r1.state.currentPlayerIndex === 1 && r1.state.phase === 'ROLL',
+        'Rolling 6+2 (sum 8) with all pieces locked does NOT unlock and passes turn');
+
+      // 3. Sum === 7 unlocks a piece and consumes both dice
+      let r2 = E.applyRoll(r1.state, 3, 4); // sum 7 for Yellow
+      assert(r2.ok && r2.state.phase === 'MOVE', 'Rolling 3+4 (sum 7) enters MOVE phase');
+      let acts = E.getLegalActions(r2.state);
+      assert(acts.canUnlock && acts.unlockPieceIds.length === 4, 'Sum 7 allows unlocking any locked piece');
+      let u1 = E.applyUnlock(r2.state, 0);
+      assert(u1.ok && u1.state.players[1].pieces[0].progress === 0, 'Unlocked piece lands on start square (progress 0)');
+      assert(u1.state.currentPlayerIndex === 0 && u1.state.phase === 'ROLL', 'Unlocking consumes both dice and passes turn');
+
+      // 4. Sum === 10 with no pieces unlocked grants bonus roll immediately
+      let r3 = E.applyRoll(u1.state, 5, 5);
+      assert(r3.ok && r3.state.currentPlayerIndex === 0 && r3.state.phase === 'ROLL' && r3.state.lastEvent.bonusRoll,
+        'Rolling 5+5 (sum 10) with 0 active pieces grants bonus roll to same player');
+
+      // 5. Sum === 7 unlocks Red, then Red rolls 4+6 (sum 10), moves Die 2 first then Die 1, and gets bonus roll!
+      let r4 = E.applyRoll(r3.state, 1, 6);
+      let u2 = E.applyUnlock(r4.state, 0); // Red piece 0 at progress 0, turn passes to Yellow
+      let r5 = E.applyRoll(u2.state, 2, 1); // Yellow moves piece 0 by Die 2 (1) then Die 1 (2) -> any order!
+      let m1 = E.applyMove(r5.state, 0, 1); // Move using Die 2 first!
+      assert(m1.ok && m1.state.players[1].pieces[0].progress === 1 && m1.state.phase === 'MOVE',
+        'Player can move Die 2 before Die 1');
+      let m2 = E.applyMove(m1.state, 0, 0); // Move using Die 1 next!
+      assert(m2.ok && m2.state.players[1].pieces[0].progress === 3 && m2.state.currentPlayerIndex === 0,
+        'Player then moves Die 1 and turn passes');
+
+      // 6. Sum === 10 grants another chance AFTER completing moves
+      let r6 = E.applyRoll(m2.state, 4, 6); // Red rolls 4+6 = 10
+      let m3 = E.applyMove(r6.state, 0, 0); // +4
+      let m4 = E.applyMove(m3.state, 0, 1); // +6 -> progress 10
+      assert(m4.ok && m4.state.currentPlayerIndex === 0 && m4.state.phase === 'ROLL' && m4.state.lastEvent.bonusRollTriggered,
+        'Rolling 4+6 (sum 10) grants another roll after both dice are moved');
+
+      // 7. Capture on unsafe square (including former classic star square 8!)
+      let capState = E.createInitialState({ mode: 'local', p1Color: 'red' });
+      // Red at progress 8 -> trackIndex 8 (normally a star in classic Ludo!)
+      // Yellow starts at 26, so progress 34 -> (26 + 34) % 52 = 8!
+      capState.players[1].pieces[0].progress = 34; // Yellow on trackIndex 8
+      capState.players[0].pieces[0].progress = 5;  // Red on trackIndex 5
+      let rCap = E.applyRoll(capState, 3, 2);
+      let mCap = E.applyMove(rCap.state, 0, 0); // Red moves +3 to trackIndex 8
+      assert(mCap.ok && mCap.state.players[1].pieces[0].progress === -1,
+        'Red captures Yellow on trackIndex 8 (proving mid-track stars are NOT safe houses)');
+
+      // 8. Safe house (near each color's home) protects opponent
+      let safeState = E.createInitialState({ mode: 'local', p1Color: 'red' });
+      safeState.players[1].pieces[0].progress = 0;  // Yellow on trackIndex 26 (Yellow safe start)
+      safeState.players[0].pieces[0].progress = 23; // Red on trackIndex 23
+      let rSafe = E.applyRoll(safeState, 3, 1);
+      let mSafe = E.applyMove(rSafe.state, 0, 0); // Red moves +3 to trackIndex 26
+      assert(mSafe.ok && mSafe.state.players[1].pieces[0].progress === 0,
+        'Yellow on trackIndex 26 (its home start safe house) is NOT captured');
+
+      // 9. Exact roll to Home & Win
+      let winState = E.createInitialState({ mode: 'local', p1Color: 'red' });
+      winState.players[0].pieces[0].progress = 56;
+      winState.players[0].pieces[1].progress = 56;
+      winState.players[0].pieces[2].progress = 56;
+      winState.players[0].pieces[3].progress = 54;
+      let rWin = E.applyRoll(winState, 5, 2); // Die 1 (5) overshoots, Die 2 (2) hits 56!
+      let mWin = E.applyMove(rWin.state, 3, 1); // Use Die 2 (2) directly
+      assert(mWin.ok && mWin.state.phase === 'GAME_OVER' && mWin.state.winner === 0,
+        'Player can choose Die 2 (2) to land exactly on Home (56) and win');
+
+      summaryEl.textContent = `Passed: ${passed} / ${passed + failed}`;
+      summaryEl.className = failed === 0 ? 'pass' : 'fail';
+    })();
+  </script>
+</body>
+</html>
